@@ -64,7 +64,7 @@ LangConverter (formerly VoiceBridge) is a Streamlit-based web application that b
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/langconverter.git
+git clone https://github.com/gsanika/langconverter.git
 cd langconverter
 ```
 
