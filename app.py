@@ -6,7 +6,7 @@ import pronouncing
 import os, io, tempfile, base64, re
 from collections import Counter
 
-st.set_page_config(page_title="VoiceBridge", page_icon="🎙️", layout="wide")
+st.set_page_config(page_title="LangConverter", page_icon="🎙️", layout="wide")
 
 # ---------- Language data ----------
 LANGUAGES = {
@@ -649,7 +649,7 @@ st.markdown("""
 st.markdown("""
 <div class="vb-header">
     <div class="vb-header-glow"></div>
-    <div class="vb-logo">🎙 VoiceBridge</div>
+    <div class="vb-logo">🎙 LangConverter</div>
     <div class="vb-tagline">
         <span class="vb-dots">
             <span class="vb-dot vb-dot-1"></span>
