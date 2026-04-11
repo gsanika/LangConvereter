@@ -195,6 +195,3 @@ This project is open source. See `LICENSE` for details.
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you'd like to change.
 
----
-
-*Built with ❤️ using Streamlit, Google APIs, and the CMU Pronouncing Dictionary.*
