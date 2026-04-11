@@ -8,7 +8,7 @@ from collections import Counter
 
 st.set_page_config(page_title="LangConverter", page_icon="🎙️", layout="wide")
 
-# ---------- Language data ----------
+# ---------- Language data ---------
 LANGUAGES = {
     "English":    {"stt": "en-US", "tts": "en"},
     "Hindi":      {"stt": "hi-IN", "tts": "hi"},
