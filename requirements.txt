@@ -1,0 +1,8 @@
+streamlit>=1.32.0
+SpeechRecognition>=3.10.0
+pocketsphinx>=5.0.3
+gTTS>=2.5.0
+deep-translator>=1.11.4
+pronouncing>=0.2.0
+pyaudio>=0.2.13
+streamlit-audiorecorder>=0.0.4
