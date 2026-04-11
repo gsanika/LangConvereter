@@ -59,6 +59,7 @@ LangConverter (formerly VoiceBridge) is a Streamlit-based web application that b
 
 - Python 3.8+
 - `ffmpeg` (required by `pydub` for audio conversion)
+- `portaudio` (required by `pyaudio` for microphone access)
 - Internet connection (for Google STT and translation)
 
 ### 1. Clone the Repository
@@ -82,36 +83,40 @@ venv\Scripts\activate           # Windows
 pip install -r requirements.txt
 ```
 
-### 4. Install ffmpeg
+### 4. Install System Dependencies
 
 **Ubuntu/Debian:**
 ```bash
-sudo apt install ffmpeg
+sudo apt install ffmpeg portaudio19-dev
 ```
 
 **macOS (Homebrew):**
 ```bash
-brew install ffmpeg
+brew install ffmpeg portaudio
 ```
 
-**Windows:** Download from [ffmpeg.org](https://ffmpeg.org/download.html) and add to PATH.
+**Windows:**
+- `ffmpeg`: Download from [ffmpeg.org](https://ffmpeg.org/download.html) and add to PATH.
+- `portaudio`: Install via the [unofficial binary](https://www.lfd.uci.edu/~gohlke/pythonlibs/#pyaudio) or use `pipwin install pyaudio`.
 
 ---
 
 ## Requirements
 
-Create a `requirements.txt` with the following:
+Your `requirements.txt`:
 
 ```
-streamlit
-SpeechRecognition
-gTTS
-deep-translator
-pronouncing
-pydub
+streamlit>=1.32.0
+SpeechRecognition>=3.10.0
+pocketsphinx>=5.0.3
+gTTS>=2.5.0
+deep-translator>=1.11.4
+pronouncing>=0.2.0
+pyaudio>=0.2.13
+streamlit-audiorecorder>=0.0.4
 ```
 
-> **Note:** For offline STT with Sphinx, also install `pocketsphinx`.
+> **Note:** `pyaudio` requires `portaudio` to be installed at the OS level before `pip install` will succeed (see Prerequisites below).
 
 ---
 
@@ -158,14 +163,16 @@ langconverter/
 
 ## Dependencies
 
-| Package | Purpose |
-|---|---|
-| `streamlit` | Web UI framework |
-| `SpeechRecognition` | STT via Google or Sphinx |
-| `gTTS` | Google Text-to-Speech |
-| `deep-translator` | Translation via Google Translate |
-| `pronouncing` | CMU Pronouncing Dictionary wrapper |
-| `pydub` | Audio format conversion |
+| Package | Version | Purpose |
+|---|---|---|
+| `streamlit` | ≥ 1.32.0 | Web UI framework |
+| `SpeechRecognition` | ≥ 3.10.0 | STT via Google or CMU Sphinx |
+| `pocketsphinx` | ≥ 5.0.3 | Offline STT engine (Sphinx backend) |
+| `gTTS` | ≥ 2.5.0 | Google Text-to-Speech |
+| `deep-translator` | ≥ 1.11.4 | Translation via Google Translate |
+| `pronouncing` | ≥ 0.2.0 | CMU Pronouncing Dictionary wrapper |
+| `pyaudio` | ≥ 0.2.13 | Microphone audio capture |
+| `streamlit-audiorecorder` | ≥ 0.0.4 | In-browser audio recording widget |
 
 ---
 
@@ -187,3 +194,7 @@ This project is open source. See `LICENSE` for details.
 ## Contributing
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you'd like to change.
+
+---
+
+*Built with ❤️ using Streamlit, Google APIs, and the CMU Pronouncing Dictionary.*
