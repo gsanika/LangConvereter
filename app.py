@@ -298,6 +298,7 @@ def live_view(src_name):
         stt_code=LANGUAGES[src_name]["stt"],
         src_code=src_code,
         tgt_code=tgt_code,
+        tts_code=LANGUAGES[tgt_name]["tts"],
         src_name=f"{LANG_FLAGS.get(src_name,'')} {src_name}",
         tgt_name=f"{LANG_FLAGS.get(tgt_name,'')} {tgt_name}",
         result=result,

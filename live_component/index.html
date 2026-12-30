@@ -16,16 +16,48 @@
   .row { border-bottom:1px solid rgba(28,26,22,.08); }
   .row div { padding:10px 12px; line-height:1.55; overflow-wrap:anywhere; }
   .row.interim { color:#9e9480; font-style:italic; }
+  .row { transition:background .15s; animation:in .25s ease-out; }
+  .row:hover, .row:focus-within { background:#f5f0e8; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+  .row .acts { display:flex; gap:6px; margin-top:6px; opacity:0; font-style:normal; padding:0; border:0; }
+  .row:hover .acts, .row:focus-within .acts { opacity:1; }
+  .row.interim .acts, .row.pending .acts { visibility:hidden; }
+  .row.pending .out { animation:blink 1s infinite alternate; }
+  @keyframes blink { to { opacity:.25; } }
+  .acts button { font-size:12px; padding:3px 10px; }
+  @media (hover:none) { .row .acts { opacity:1; } }
+  #dot { width:10px; height:10px; border-radius:50%; background:#cfc8b6; flex:none; }
+  #dot.on { background:#c0392b; animation:pulse 1.4s infinite; }
+  #dot.hearing { background:#e07b39; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(192,57,43,.5); } 100% { box-shadow:0 0 0 10px rgba(192,57,43,0); } }
+  .tools { margin-left:auto; display:flex; gap:6px; }
+  #wrap { position:relative; }
+  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#9e9480; pointer-events:none; text-align:center; padding:20px; }
+  #latest { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); font-size:12px; box-shadow:0 2px 10px rgba(0,0,0,.15); }
+  #stats { font-size:12px; color:#9e9480; margin-top:8px; }
+  [hidden] { display:none !important; }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; } }
 </style>
 </head>
 <body>
 <div class="bar">
   <button id="toggle">Start listening</button>
   <button id="clear">Clear</button>
-  <span id="status"></span>
+  <span id="dot"></span>
+  <span id="status" role="status"></span>
+  <span class="tools">
+    <button id="smaller" aria-label="Smaller text">A−</button>
+    <button id="bigger" aria-label="Larger text">A+</button>
+    <button id="save" disabled>Download</button>
+  </span>
 </div>
 <div class="head"><div id="srcName"></div><div id="tgtName"></div></div>
-<div id="log" aria-live="polite"></div>
+<div id="wrap">
+  <div id="log" aria-live="polite"></div>
+  <div id="empty">Press Start listening (or the space bar) and speak.</div>
+  <button id="latest" hidden>↓ Latest</button>
+</div>
+<div id="stats"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -37,6 +69,9 @@ let interim = null;      // the line still being spoken
 let nextId = 1;
 let inFlight = null;     // {req, timer}
 let reqNo = Date.now();
+let size = 16;
+let follow = true;       // keep scrolled to the newest line unless the user scrolls up
+let speaking = null;     // utterance being read aloud
 
 function send(type, data) {
   window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
@@ -45,19 +80,75 @@ function send(type, data) {
 function addLine(text, final) {
   const el = document.createElement("div");
   el.className = "row";
-  el.append(document.createElement("div"), document.createElement("div"));
-  el.children[0].dir = el.children[1].dir = "auto";
-  $("log").append(el);
   const line = { id: nextId++, text, final, out: "", sentText: null, el };
+  const said = document.createElement("div"), side = document.createElement("div");
+  line.srcEl = document.createElement("div");
+  line.outEl = document.createElement("div");
+  line.outEl.className = "out";
+  line.srcEl.dir = line.outEl.dir = "auto";
+  const acts = document.createElement("div");
+  acts.className = "acts";
+  acts.append(
+    button("🔊 Listen", () => speak(line.out)),
+    button("Copy", e => copy(line.out, e.target)));
+  said.append(line.srcEl);
+  side.append(line.outEl, acts);
+  el.append(said, side);
+  $("log").append(el);
   lines.push(line);
   return line;
 }
 
 function paint(line) {
   line.el.classList.toggle("interim", !line.final);
-  line.el.children[0].textContent = line.text;
-  line.el.children[1].textContent = line.out || "…";
-  $("log").scrollTop = $("log").scrollHeight;
+  line.el.classList.toggle("pending", !line.out);
+  line.srcEl.textContent = line.text;
+  line.outEl.textContent = line.out || "…";
+  if (follow) $("log").scrollTop = $("log").scrollHeight;
+  refresh();
+}
+
+function button(label, onclick) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = onclick;
+  return b;
+}
+
+function refresh() {
+  const words = lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0);
+  $("empty").hidden = lines.length > 0;
+  $("save").disabled = !lines.some(l => l.out);
+  $("stats").textContent = lines.length ? `${lines.length} line(s) · ${words} word(s)` : "";
+}
+
+function copy(text, b) {
+  navigator.clipboard.writeText(text)
+    .then(() => b.textContent = "Copied ✓", () => b.textContent = "Copy failed")
+    .finally(() => setTimeout(() => b.textContent = "Copy", 1500));
+}
+
+// The mic is paused while reading aloud, so it doesn't transcribe the app's own voice.
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  if (rec) { const old = rec; rec = null; old.abort(); finishInterim(); }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = args.tts_code;
+  u.onend = u.onerror = () => {
+    if (speaking !== u) return;
+    speaking = null;
+    if (listening) start();
+  };
+  speaking = u;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+  if (listening) $("status").textContent = "Reading aloud, mic paused…";
+}
+
+function hush() {
+  if (!speaking) return;
+  speaking = null;
+  speechSynthesis.cancel();
 }
 
 // One request at a time: while waiting, newer words pile up and go in the next one.
@@ -109,6 +200,8 @@ function start() {
   mine.continuous = true;
   mine.interimResults = true;
   mine.onresult = e => { if (rec === mine) onResult(e); };
+  mine.onspeechstart = () => $("dot").classList.add("hearing");
+  mine.onspeechend = () => $("dot").classList.remove("hearing");
   mine.onerror = e => {
     if (rec !== mine || e.error === "no-speech" || e.error === "aborted") return;
     stop();
@@ -120,6 +213,7 @@ function start() {
   mine.onend = () => {
     if (rec !== mine) return;
     finishInterim();
+    $("dot").classList.remove("hearing");
     if (listening) start();
   };
   rec = mine;
@@ -127,25 +221,62 @@ function start() {
   listening = true;
   $("toggle").textContent = "Stop";
   $("toggle").classList.add("on");
+  $("dot").classList.add("on");
   $("status").textContent = "Listening…";
 }
 
 function stop() {
   listening = false;
   if (rec) rec.stop();
+  else finishInterim();
+  $("dot").classList.remove("on", "hearing");
   $("toggle").textContent = "Start listening";
   $("toggle").classList.remove("on");
   $("status").textContent = "";
 }
 
-$("toggle").onclick = () => listening ? stop() : start();
+$("toggle").onclick = () => { hush(); listening ? stop() : start(); };
 $("clear").onclick = () => {
+  hush();
   if (rec) { const old = rec; rec = null; old.abort(); }
   lines = [];
   interim = null;
   $("log").replaceChildren();
+  follow = true;
+  $("latest").hidden = true;
+  refresh();
   if (listening) start();
 };
+
+function resize(step) {
+  size = Math.min(28, Math.max(12, size + step));
+  $("log").style.fontSize = size + "px";
+}
+$("smaller").onclick = () => resize(-2);
+$("bigger").onclick = () => resize(2);
+
+$("save").onclick = () => {
+  const body = lines.filter(l => l.out)
+    .map(l => `${args.src_name}: ${l.text}\n${args.tgt_name}: ${l.out}`).join("\n\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
+  a.download = "transcript.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$("log").onscroll = () => {
+  const log = $("log");
+  follow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  $("latest").hidden = follow;
+};
+$("latest").onclick = () => { $("log").scrollTop = $("log").scrollHeight; };
+
+document.addEventListener("keydown", e => {
+  if (e.code !== "Space" || e.repeat || e.target.closest("button") || $("toggle").disabled || !args) return;
+  e.preventDefault();
+  $("toggle").click();
+});
 
 window.addEventListener("message", event => {
   if (event.data.type !== "streamlit:render") return;
@@ -161,7 +292,7 @@ window.addEventListener("message", event => {
 
   // Language changed: old lines are in the old language, or need translating again.
   if (prev && prev.stt_code !== args.stt_code) {
-    stop(); rec = null; lines = []; interim = null; $("log").replaceChildren();
+    hush(); stop(); rec = null; lines = []; interim = null; $("log").replaceChildren(); refresh();
   } else if (prev && prev.tgt_code !== args.tgt_code) {
     lines.forEach(l => { l.out = ""; l.sentText = null; paint(l); });
   }
@@ -181,7 +312,7 @@ window.addEventListener("message", event => {
 });
 
 send("streamlit:componentReady", { apiVersion: 1 });
-send("streamlit:setFrameHeight", { height: 450 });
+send("streamlit:setFrameHeight", { height: 480 });
 </script>
 </body>
 </html>
