@@ -16,6 +16,12 @@ LangConverter (formerly VoiceBridge) is a Streamlit-based web application that b
 
 ## Features
 
+### ⚡ Live
+- Speak and see your words and their translation side by side as you talk
+- Pick the spoken language under **Source** in the sidebar, then the target language in the tab
+- Needs Chrome or Edge, a microphone and internet (browser speech recognition)
+- The browser allows the microphone only on `localhost` or over HTTPS
+
 ### 📝 Input & Transcription
 - Live microphone recording via the browser
 - Audio file upload (WAV, MP3, OGG, FLAC, M4A)

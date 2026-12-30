@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import speech_recognition as sr
 from argostranslate import translate as argtranslate
 import pronouncing
@@ -129,8 +130,8 @@ def translate_text(text, src_code, tgt_code):
         # Fallback to Google Translate for unsupported argos packs
         try:
             from deep_translator import GoogleTranslator
-            sc = src_code.split("-")[0]
-            tc = tgt_code.split("-")[0]
+            sc = src_code if src_code == "zh-CN" else src_code.split("-")[0]
+            tc = tgt_code if tgt_code == "zh-CN" else tgt_code.split("-")[0]
             return GoogleTranslator(source=sc, target=tc).translate(text)
         except Exception as e:
             sc = src_code.split("-")[0]
@@ -258,6 +259,49 @@ def analyze_sentence(text):
         "total_syllables": total_syl,
         "unique_phonemes": len(set(all_phones)),
     }
+
+# ─────────────────────────────────────────────
+#  Live side-by-side translation
+# ─────────────────────────────────────────────
+
+live_translator = components.declare_component(
+    "live_translator",
+    path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_component"),
+)
+
+@st.fragment
+def live_view(src_name):
+    """Browser does speech-to-text; each phrase comes here to be translated."""
+    tgt_name = st.selectbox(
+        "Translate into",
+        [l for l in LANGUAGES if l != src_name],
+        format_func=lambda x: f"{LANG_FLAGS.get(x,'')} {x}",
+        key="live_target",
+    )
+    src_code, tgt_code = TRANSLATOR_CODES[src_name], TRANSLATOR_CODES[tgt_name]
+
+    request = st.session_state.get("live")
+    result = None
+    if request and request["src"] == src_code and request["tgt"] == tgt_code:
+        result = {
+            "req": request["req"],
+            "tgt": tgt_code,
+            "items": [
+                {"id": i["id"], "out": translate_text(i["text"], src_code, tgt_code)}
+                for i in request["items"]
+            ],
+        }
+
+    live_translator(
+        key="live",
+        default=None,
+        stt_code=LANGUAGES[src_name]["stt"],
+        src_code=src_code,
+        tgt_code=tgt_code,
+        src_name=f"{LANG_FLAGS.get(src_name,'')} {src_name}",
+        tgt_name=f"{LANG_FLAGS.get(tgt_name,'')} {tgt_name}",
+        result=result,
+    )
 
 # ─────────────────────────────────────────────
 #  CSS
@@ -442,7 +486,12 @@ with st.sidebar:
 # ─────────────────────────────────────────────
 #  Tabs
 # ─────────────────────────────────────────────
-tab1, tab2, tab3 = st.tabs(["  📝  Input & Transcribe  ", "  🌍  Translate  ", "  🔊  Phonetics  "])
+tab_live, tab1, tab2, tab3 = st.tabs(["  ⚡  Live  ", "  📝  Input & Transcribe  ", "  🌍  Translate  ", "  🔊  Phonetics  "])
+
+# ═══════════ LIVE ═══════════
+with tab_live:
+    st.caption("Pick the language you speak under Source in the sidebar. Needs Chrome or Edge and internet for speech recognition.")
+    live_view(src_lang)
 
 # ═══════════ TAB 1 ═══════════
 with tab1:

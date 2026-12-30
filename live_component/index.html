@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin:0; font-family:Georgia, serif; color:#1c1a16; background:transparent; }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  button { border:1px solid rgba(28,26,22,.2); border-radius:7px; padding:8px 16px; background:#fff; cursor:pointer; font:inherit; }
+  #toggle { background:#2d6a4f; border-color:#2d6a4f; color:#fff; }
+  #toggle.on { background:#c0392b; border-color:#c0392b; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { font-size:13px; color:#6b6350; }
+  .head, .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .head div { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#2d6a4f; padding:0 12px 6px; }
+  #log { height:360px; overflow-y:auto; background:#fff; border:1px solid rgba(28,26,22,.12); border-radius:12px; }
+  .row { border-bottom:1px solid rgba(28,26,22,.08); }
+  .row div { padding:10px 12px; line-height:1.55; overflow-wrap:anywhere; }
+  .row.interim { color:#9e9480; font-style:italic; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="toggle">Start listening</button>
+  <button id="clear">Clear</button>
+  <span id="status"></span>
+</div>
+<div class="head"><div id="srcName"></div><div id="tgtName"></div></div>
+<div id="log" aria-live="polite"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let args = null, rec = null, listening = false;
+let lines = [];          // {id, text, final, out, sentText}
+let interim = null;      // the line still being spoken
+let nextId = 1;
+let inFlight = null;     // {req, timer}
+let reqNo = Date.now();
+
+function send(type, data) {
+  window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+}
+
+function addLine(text, final) {
+  const el = document.createElement("div");
+  el.className = "row";
+  el.append(document.createElement("div"), document.createElement("div"));
+  el.children[0].dir = el.children[1].dir = "auto";
+  $("log").append(el);
+  const line = { id: nextId++, text, final, out: "", sentText: null, el };
+  lines.push(line);
+  return line;
+}
+
+function paint(line) {
+  line.el.classList.toggle("interim", !line.final);
+  line.el.children[0].textContent = line.text;
+  line.el.children[1].textContent = line.out || "…";
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+// One request at a time: while waiting, newer words pile up and go in the next one.
+function flush() {
+  if (inFlight || !args) return;
+  const items = lines.filter(l => l.sentText !== l.text).slice(0, 10);
+  if (!items.length) return;
+  items.forEach(l => l.sentText = l.text);
+  const req = ++reqNo;
+  inFlight = { req, timer: setTimeout(() => {
+    inFlight = null;
+    items.forEach(l => l.sentText = null);
+    flush();
+  }, 8000) };
+  send("streamlit:setComponentValue", {
+    dataType: "json",
+    value: { req, src: args.src_code, tgt: args.tgt_code,
+             items: items.map(l => ({ id: l.id, text: l.text })) }
+  });
+}
+
+function onResult(event) {
+  let partial = "";
+  for (let i = event.resultIndex; i < event.results.length; i++) {
+    const text = event.results[i][0].transcript.trim();
+    if (!event.results[i].isFinal) { partial += (partial ? " " : "") + text; continue; }
+    if (!text) continue;
+    const line = interim || addLine(text, true);
+    interim = null;
+    line.text = text;
+    line.final = true;
+    paint(line);
+  }
+  if (partial) {
+    if (!interim) interim = addLine(partial, false);
+    interim.text = partial;
+    paint(interim);
+  }
+  flush();
+}
+
+function finishInterim() {
+  if (interim) { interim.final = true; paint(interim); interim = null; }
+}
+
+function start() {
+  const mine = new Recognition();
+  mine.lang = args.stt_code;
+  mine.continuous = true;
+  mine.interimResults = true;
+  mine.onresult = e => { if (rec === mine) onResult(e); };
+  mine.onerror = e => {
+    if (rec !== mine || e.error === "no-speech" || e.error === "aborted") return;
+    stop();
+    $("status").textContent = e.error === "not-allowed"
+      ? "Microphone access was blocked. Allow it in the browser and try again."
+      : "Speech recognition error: " + e.error;
+  };
+  // Browsers end a session after a pause, so restart until the user presses Stop.
+  mine.onend = () => {
+    if (rec !== mine) return;
+    finishInterim();
+    if (listening) start();
+  };
+  rec = mine;
+  mine.start();
+  listening = true;
+  $("toggle").textContent = "Stop";
+  $("toggle").classList.add("on");
+  $("status").textContent = "Listening…";
+}
+
+function stop() {
+  listening = false;
+  if (rec) rec.stop();
+  $("toggle").textContent = "Start listening";
+  $("toggle").classList.remove("on");
+  $("status").textContent = "";
+}
+
+$("toggle").onclick = () => listening ? stop() : start();
+$("clear").onclick = () => {
+  if (rec) { const old = rec; rec = null; old.abort(); }
+  lines = [];
+  interim = null;
+  $("log").replaceChildren();
+  if (listening) start();
+};
+
+window.addEventListener("message", event => {
+  if (event.data.type !== "streamlit:render") return;
+  const prev = args;
+  args = event.data.args;
+  $("srcName").textContent = args.src_name;
+  $("tgtName").textContent = args.tgt_name;
+
+  if (!Recognition) {
+    $("toggle").disabled = true;
+    $("status").textContent = "Live mode needs Chrome or Edge.";
+  }
+
+  // Language changed: old lines are in the old language, or need translating again.
+  if (prev && prev.stt_code !== args.stt_code) {
+    stop(); rec = null; lines = []; interim = null; $("log").replaceChildren();
+  } else if (prev && prev.tgt_code !== args.tgt_code) {
+    lines.forEach(l => { l.out = ""; l.sentText = null; paint(l); });
+  }
+
+  const res = args.result;
+  if (res && res.tgt === args.tgt_code) {
+    for (const item of res.items) {
+      const line = lines.find(l => l.id === item.id);
+      if (line) { line.out = item.out; paint(line); }
+    }
+  }
+  if (inFlight && res && res.req === inFlight.req) {
+    clearTimeout(inFlight.timer);
+    inFlight = null;
+  }
+  flush();
+});
+
+send("streamlit:componentReady", { apiVersion: 1 });
+send("streamlit:setFrameHeight", { height: 450 });
+</script>
+</body>
+</html>
