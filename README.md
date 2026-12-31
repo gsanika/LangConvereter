@@ -2,6 +2,8 @@
 
 > **Speech · Translation · Phonetics** — A multilingual voice and text processing app built with Streamlit.
 
+**🔗 [Live demo](https://langconvereter-kuvxixzjsucwxzhk9jjbbi.streamlit.app/)**
+
 ---
 
 ## Overview
